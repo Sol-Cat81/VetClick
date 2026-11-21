@@ -4,6 +4,10 @@ const db = require("./../config/database");
 // bcrypt compara y genera hashes sin guardar contraseñas en texto plano.
 const bcrypt = require("bcryptjs");
 
+const maxIntentos = 3;
+const minBlock = 15;
+const ahora = new Date();
+
 const cloudinary = require('cloudinary').v2;
 
 const subirImagen = async (archivo, carpeta, nombrePublico) => {
@@ -72,10 +76,48 @@ const verificarUsuario = async (req, res) => {
       );
 
       if (!contraseñaValida) {
-        // No revelamos si falló el email o la contraseña.
-        return res
-          .status(401)
-          .json({ message: "El email o la contraseña es incorrecto." });
+        const nuevosIntentos = usuarioEncontrado.intentos_fallidos + 1;
+
+        if (nuevosIntentos >= maxIntentos) {
+          const bloqueadoHasta = new Date(ahora.getTime() + minBlock * 60 * 1000);
+
+          await db.query(
+            'UPDATE usuarios SET intentos_fallidos = ?, bloqueado_hasta = ? WHERE id_usuario = ?',
+            [nuevosIntentos, bloqueadoHasta, usuarioEncontrado.id_usuario]
+          );
+
+          return res.status(423).json({
+            message: `Has superado los ${maxIntentos} intentos. Cuenta bloqueada por ${minBlock} minutos.`,
+            intentosRestantes: 0
+          });
+        }
+
+        await db.query(
+          'UPDATE usuarios SET intentos_fallidos = ? WHERE id_usuario = ?',
+          [nuevosIntentos, usuarioEncontrado.id_usuario]
+        );
+
+        const intentosRestantes = maxIntentos - nuevosIntentos;
+        return res.status(401).json({
+          message: `Contraseña incorrecta. Te quedan ${intentosRestantes} intento(s).`,
+          intentosRestantes
+        });
+      }
+
+      if (usuarioEncontrado.bloqueado_hasta && new Date(usuarioEncontrado.bloqueado_hasta) > ahora) {
+        const minutosRestantes = Math.ceil((new Date(usuarioEncontrado.bloqueado_hasta) - ahora) / 60000);
+        return res.status(423).json({
+          message: `Cuenta bloqueada por seguridad. Intenta nuevamente en ${minutosRestantes} minuto(s).`,
+          bloqueadoHasta: usuarioEncontrado.bloqueado_hasta
+        });
+      }
+      if (usuarioEncontrado.bloqueado_hasta && new Date(usuarioEncontrado.bloqueado_hasta) <= ahora) {
+        await db.query(
+          'UPDATE usuarios SET intentos_fallidos = 0, bloqueado_hasta = NULL WHERE id_usuario = ?',
+          [usuarioEncontrado.id_usuario]
+        );
+        usuarioEncontrado.intentos_fallidos = 0;
+        usuarioEncontrado.bloqueado_hasta = null;
       }
 
       // ACCESS TOKEN Y REFRESH
@@ -97,6 +139,11 @@ const verificarUsuario = async (req, res) => {
           expiresIn: "7d",
         }
       );
+
+      await db.query(
+      'UPDATE usuarios SET intentos_fallidos = 0, bloqueado_hasta = NULL WHERE id_usuario = ?',
+      [usuarioEncontrado.id_usuario]
+    );
 
       // GUARDAR TOKENS EN LAS COOKIES
       res.cookie("token_veterinaria", token, {
@@ -271,12 +318,12 @@ const deshboard = async (req, res) => {
   const cliente = usuario.cliente;
   const [direcciones, mascotas, turnos, pedidos, razas] = cliente
     ? await Promise.all([
-        solicitarDirecciones(cliente.id_cliente),
-        solicitarMascotas(cliente.id_cliente),
-        solicitarTurnos(cliente.id_cliente),
-        solicitarPedidos(cliente.id_cliente),
-        solicitarRazas()
-      ])
+      solicitarDirecciones(cliente.id_cliente),
+      solicitarMascotas(cliente.id_cliente),
+      solicitarTurnos(cliente.id_cliente),
+      solicitarPedidos(cliente.id_cliente),
+      solicitarRazas()
+    ])
     : [[], [], [], [], await solicitarRazas()];
 
   res.status(200).json({ usuario, direcciones, mascotas, turnos, pedidos, razas });

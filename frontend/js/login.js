@@ -214,7 +214,7 @@ formInicio.addEventListener("submit", async (evento) => {
       }, 3000)
     } else {
       alerta.removeAttribute('hidden')
-      alerta.innerHTML = confirmBackend.mensaje;
+      alerta.innerHTML = confirmBackend.mensaje || confirmBackend.message || 'Hubo un problema al iniciar sesión';
     }
   } catch (error) {
     // Esto se ejecuta si el servidor está apagado o no hay internet
