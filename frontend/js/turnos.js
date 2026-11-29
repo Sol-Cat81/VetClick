@@ -82,6 +82,9 @@ function mostrarPaso(paso) {
   actualizarNavegacion();
   mensaje.textContent = "";
   actualizarResumen();
+  // Al volver al paso 03, la sucursal pudo haber cambiado: la seccion de
+  // otras sucursales se recalcula con la sucursal y la categoria actuales.
+  if (paso === 3) pintarOtrosServicios();
   window.scrollTo({
     top: document.querySelector(".turnos-main").offsetTop - 20,
     behavior: "smooth",
@@ -254,13 +257,14 @@ function cargarTipos() {
   if (!servicios.length) {
     contenedor.innerHTML =
       '<p class="estado-vacio">No hay servicios disponibles en esta categoría.</p>';
+    pintarOtrosServicios();
     return;
   }
 
   contenedor.innerHTML = servicios
     .map(
       (servicio) => `
-      <button class="tipo-opcion" data-action="type"
+      <button class="tipo-opcion ${Number(servicio.id_servicio) === Number(reserva.id_servicio) ? "seleccionada" : ""}" data-action="type"
         data-id="${escaparHTML(servicio.id_servicio)}"
         data-value="${escaparHTML(servicio.nombre)}">
         <span class="tipo-opcion-datos">
@@ -272,6 +276,119 @@ function cargarTipos() {
     `,
     )
     .join("");
+
+  pintarOtrosServicios();
+}
+
+// La seccion que aparece debajo de los servicios del paso 03. Como el
+// catalogo es global, todas las sucursales ofrecen las mismas prestaciones:
+// en lugar de esconder servicios, se muestra el mismo servicio en las demas
+// sucursales para que el cliente pueda cambiarse sin volver al paso 01.
+function pintarOtrosServicios() {
+  const seccion = document.querySelector("#otros-servicios");
+  const contenedor = document.querySelector("#otros-servicios-grid");
+  if (!seccion || !contenedor) return;
+
+  const idCategoria = Number(reserva.id_categoria_servicio);
+  const servicios = serviciosDisponibles.filter(
+    (servicio) => Number(servicio.id_categoria_servicio) === idCategoria,
+  );
+  const otras = sucursalesDisponibles.filter(
+    (sucursal) =>
+      sucursal.activo &&
+      Number(sucursal.id_sucursal) !== Number(reserva.id_sucursal),
+  );
+
+  if (!idCategoria || !servicios.length || !reserva.id_sucursal || !otras.length) {
+    seccion.hidden = true;
+    contenedor.innerHTML = "";
+    return;
+  }
+
+  const nota = seccion.querySelector(".otros-sucursales-nota");
+  if (nota) {
+    nota.textContent =
+      servicios.length === 1
+        ? "Este servicio también se atiende en:"
+        : "Estos servicios también se atienden en:";
+  }
+
+  contenedor.innerHTML = otras
+    .map((sucursal) => {
+      const direccion = [sucursal.direccion, sucursal.localidad]
+        .filter(Boolean)
+        .join(", ");
+      const opciones = servicios
+        .map(
+          (servicio) => `
+          <button type="button" class="otra-sucursal-servicio" data-action="otra-sucursal"
+            data-id="${escaparHTML(sucursal.id_sucursal)}"
+            data-servicio="${escaparHTML(servicio.id_servicio)}">
+            <span class="otra-sucursal-datos">
+              <strong>${escaparHTML(servicio.nombre)}</strong>
+              ${servicio.descripcion ? `<small>${escaparHTML(servicio.descripcion)}</small>` : ""}
+            </span>
+            <span class="tipo-opcion-precio">$${escaparHTML(formatearPrecio(servicio.precio))}</span>
+          </button>
+        `,
+        )
+        .join("");
+
+      return `
+        <article class="otra-sucursal-card">
+          <div class="otra-sucursal-cabecera">
+            <strong>${escaparHTML(sucursal.nombre)}</strong>
+            ${direccion ? `<small><i class="ph ph-map-pin"></i> ${escaparHTML(direccion)}</small>` : ""}
+          </div>
+          ${opciones}
+        </article>
+      `;
+    })
+    .join("");
+
+  seccion.hidden = false;
+}
+
+// Cambia la sucursal cuando el cliente elige un servicio de otra sucursal.
+// Primero pide confirmacion: mover la sucursal invalida el profesional, la
+// fecha y la hora que ya estuvieran elegidos.
+function elegirServicioDeOtraSucursal(idSucursal, idServicio) {
+  const sucursal = sucursalesDisponibles.find(
+    (item) => Number(item.id_sucursal) === Number(idSucursal),
+  );
+  const servicio = serviciosDisponibles.find(
+    (item) => Number(item.id_servicio) === Number(idServicio),
+  );
+  if (!sucursal || !servicio) return;
+
+  const confirmado = window.confirm(
+    `"${servicio.nombre}" se atiende en ${sucursal.nombre}. ¿Querés cambiar la sucursal?`,
+  );
+  if (!confirmado) return;
+
+  reserva.id_sucursal = Number(sucursal.id_sucursal);
+  reserva.sucursal = sucursal.nombre;
+  reserva.id_categoria_servicio = Number(servicio.id_categoria_servicio);
+  reserva.servicio = servicio.categoria || reserva.servicio;
+  reserva.id_servicio = Number(servicio.id_servicio);
+  reserva.tipo = servicio.nombre;
+
+  // Lo elegido para la sucursal anterior ya no sirve en la nueva.
+  reserva.id_veterinario = "";
+  reserva.profesional = "";
+  reserva.fecha = "";
+  reserva.hora = "";
+
+  pintarVeterinarios();
+  renderCalendario();
+  const contenedorHorarios = document.querySelector("#horarios-disponibles");
+  if (contenedorHorarios) {
+    contenedorHorarios.innerHTML =
+      '<span class="estado-vacio">Elegí una fecha para ver los horarios.</span>';
+  }
+
+  mostrarPaso(4);
+  mostrarToast(`Sucursal cambiada a ${sucursal.nombre}`, "exito");
 }
 
 // Trae los veterinarios de la base y los guarda, para poder filtrar por la
@@ -467,8 +584,8 @@ function actualizarResumen() {
   const resumen = document.querySelector("#resumen-datos");
   const datos = [
     ["Sucursal", reserva.sucursal],
-    ["Servicio", reserva.servicio],
-    ["Atención", reserva.tipo],
+    ["Categoría", reserva.servicio],
+    ["Servicio", reserva.tipo],
     ["Profesional", reserva.profesional],
     [
       "Fecha",
@@ -487,6 +604,17 @@ function actualizarResumen() {
 }
 
 document.addEventListener("click", (evento) => {
+  // Las tarjetas de otras sucursales se manejan aparte: primero preguntan si
+  // el cliente quiere cambiar la sucursal elegida.
+  const otraSucursal = evento.target.closest('[data-action="otra-sucursal"]');
+  if (otraSucursal) {
+    elegirServicioDeOtraSucursal(
+      otraSucursal.dataset.id,
+      otraSucursal.dataset.servicio,
+    );
+    return;
+  }
+
   const accion = evento.target.closest("[data-action]");
   if (accion) {
     const acciones = {
@@ -522,6 +650,12 @@ document.addEventListener("click", (evento) => {
     }
     if (campo === "servicio") {
       reserva.id_categoria_servicio = Number(accion.dataset.id) || "";
+      // El servicio de la categoria anterior no pertenece a la nueva: se
+      // limpia para no arrastrar una seleccion que ya no corresponde.
+      reserva.id_servicio = "";
+      reserva.tipo = "";
+      actualizarNavegacion();
+      actualizarResumen();
     }
     if (campo === "tipo") {
       reserva.id_servicio = Number(accion.dataset.id) || "";

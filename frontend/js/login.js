@@ -206,7 +206,10 @@ formInicio.addEventListener("submit", async (evento) => {
           window.location.href = volver;
           return;
         }
-        if (Number(confirmBackend.usuario.rol) === 1) {
+        // Entran al panel el administrador del sistema y cualquier empleado
+        // con ficha en `empleados` (aunque su rol no sea 1): el panel decide
+        // después qué secciones y sucursal puede ver.
+        if (Number(confirmBackend.usuario.rol) === 1 || confirmBackend.usuario.rol_empleado) {
           window.location.href = "./admin/index.html";
         } else {
           window.location.href = "./index.html";
