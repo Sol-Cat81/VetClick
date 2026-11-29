@@ -14,6 +14,90 @@ const viewFiles = {
 const appContent = document.getElementById('app-content');
 const toast = document.getElementById('toast');
 
+// Sesión del panel. Sin usuario guardado no se puede entrar: se vuelve al login.
+const usuarioSesion = obtenerUsuarioSesion();
+const sesionValida = Boolean(usuarioSesion);
+// Al panel solo entran el administrador del sistema y los empleados con ficha.
+const accesoPanel = sesionValida
+  && (esAdministrador() || Boolean(usuarioSesion?.id_empleado || usuarioSesion?.rol_empleado));
+
+if (!sesionValida) {
+  window.location.replace('../login.html');
+} else if (!accesoPanel) {
+  window.location.replace('../index.html');
+}
+
+// Primera sección del menú que el rol de la sesión tiene permitida.
+function vistaInicialPermitida() {
+  const vistas = [...document.querySelectorAll('.nav-item')].map(item => item.dataset.view);
+  return vistas.find(vista => puedeVer(vista)) || 'dashboard';
+}
+
+// Oculta del menú lateral las secciones que el rol no puede abrir.
+function configurarNavegacion() {
+  document.querySelectorAll('.nav-item').forEach(item => {
+    const permitida = puedeVer(item.dataset.view);
+    item.hidden = !permitida;
+    item.style.display = permitida ? '' : 'none';
+  });
+}
+
+function etiquetaRol(rol) {
+  return String(rol || '')
+    .toLowerCase()
+    .replace(/_/g, ' ')
+    .replace(/\b\w/g, letra => letra.toUpperCase());
+}
+
+function inicialesDe(nombre) {
+  return String(nombre || '')
+    .split(/\s+/)
+    .filter(Boolean)
+    .slice(0, 2)
+    .map(parte => parte[0]?.toUpperCase() || '')
+    .join('') || 'VC';
+}
+
+// La barra superior deja de decir "Administrador" fijo y muestra quién entró.
+function pintarUsuario() {
+  if (!usuarioSesion) return;
+
+  const nombre = usuarioSesion.name || 'Usuario';
+  const descripcion = esAdministrador()
+    ? 'Administrador del sistema'
+    : [etiquetaRol(usuarioSesion.rol_empleado), usuarioSesion.sucursal].filter(Boolean).join(' · ') || 'Empleado';
+
+  const strong = document.querySelector('.user-menu .user-copy strong');
+  const span = document.querySelector('.user-menu .user-copy span');
+  const avatar = document.querySelector('.user-menu .avatar');
+
+  if (strong) strong.textContent = nombre;
+  if (span) span.textContent = descripcion;
+  if (avatar) avatar.textContent = inicialesDe(nombre);
+}
+
+// Oculta las tarjetas del dashboard cuyos módulos no están permitidos.
+function aplicarPermisosDashboard() {
+  if (!document.querySelector('[data-dash="ventas-total"]')) return;
+
+  const tarjetas = [
+    ['[data-dash="ventas-total"]', 'ventas'],
+    ['[data-dash="pendientes"]', 'clinica'],
+    ['[data-dash="clientes"]', 'clientes'],
+    ['[data-dash="alertas"]', 'inventario'],
+    ['[data-dash="personal"]', 'personal'],
+    ['[data-dash="tabla-turnos"]', 'clinica'],
+    ['[data-modal-entity="turno"]', 'clinica'],
+    ['[data-modal-entity="venta"]', 'ventas']
+  ];
+
+  tarjetas.forEach(([selector, seccion]) => {
+    if (puedeVer(seccion)) return;
+    const tarjeta = document.querySelector(selector)?.closest('.card');
+    if (tarjeta) tarjeta.style.display = 'none';
+  });
+}
+
 // Traduce la etiqueta que ve el usuario ("rol de usuario") al nombre de la
 // entidad en la API ("rolUsuario"). Lo usan el alta/edición y el borrado.
 const entidadApi = {
@@ -168,6 +252,14 @@ function activateNav(view) {
 
 // Descarga una vista HTML y la inserta en #app-content.
 async function loadView(view) {
+  if (!accesoPanel) return;
+
+  // Si el hash pide una sección no permitida, se redirige a la primera válida.
+  if (!puedeVer(view)) {
+    view = vistaInicialPermitida();
+    history.replaceState({ view }, '', `#${view}`);
+  }
+
   // Si la vista no existe, usamos el dashboard como alternativa segura.
   const file = viewFiles[view] || viewFiles.dashboard;
   try {
@@ -238,6 +330,7 @@ function initView() {
   });
 
   enhanceAdminPanels();
+  aplicarPermisosDashboard();
 
   // Carga los registros de la API cuando la vista ya está en el DOM.
   cargarDatosDeVista();
@@ -721,6 +814,8 @@ document.querySelectorAll('.nav-item').forEach(item => {
     e.preventDefault();
     // Leemos la vista desde el atributo data-view del enlace.
     const view = item.dataset.view;
+    // Los enlaces ocultos tampoco deben responder si llegan por teclado.
+    if (!puedeVer(view)) return;
     // Guardamos la vista en el historial para que atrás/adelante funcione.
     history.pushState({ view }, '', `#${view}`);
     // Descargamos y mostramos la vista solicitada.
@@ -1153,10 +1248,22 @@ document.addEventListener('submit', async event => {
     });
 });
 
-// El cierre de sesión todavía es visual; aquí se conectará la autenticación real.
-document.getElementById('logoutBtn').addEventListener('click', () => {
-  showToast('Cierre de sesión preparado para conectar con Node.js');
+// El cierre de sesión borra la cookie del backend y la sesión del panel.
+document.getElementById('logoutBtn').addEventListener('click', async () => {
+  try {
+    await fetch(`${API_BASE_URL}/usuarios/logout`, { credentials: 'include' });
+  } catch (error) {
+    console.warn('No se pudo cerrar la sesión en el servidor:', error);
+  }
+  localStorage.removeItem('usuario');
+  window.location.href = '../login.html';
 });
 
-// Carga la vista inicial indicada en la URL o el dashboard si no hay hash.
-loadView(location.hash.replace('#', '') || 'dashboard');
+// Aplica los permisos de la sesión antes de pintar la primera vista.
+configurarNavegacion();
+pintarUsuario();
+
+// Carga la vista inicial permitida por el rol (o la que pida el hash).
+if (accesoPanel) {
+  loadView(location.hash.replace('#', '') || vistaInicialPermitida());
+}

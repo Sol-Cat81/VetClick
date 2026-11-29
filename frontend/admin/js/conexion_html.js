@@ -1,6 +1,90 @@
 // Capa común para los archivos de conexión del panel administrativo.
 const API_BASE_URL = 'http://localhost:3000/api';
 
+// Sesión guardada por login.js. El panel la usa para limitar qué secciones y
+// qué filas de cada sucursal se muestran (el backend sigue devolviendo todo).
+function obtenerUsuarioSesion(){
+  try{
+    return JSON.parse(localStorage.getItem('usuario')) || null;
+  }catch(error){
+    return null;
+  }
+}
+
+// Secciones del menú que puede abrir cada rol de empleado. El rol 1
+// (administrador del sistema) siempre ve todas y no se filtra por sucursal.
+const SECCIONES_POR_ROL = {
+  ADMINISTRADOR:    ['dashboard', 'clientes', 'clinica', 'catalogo', 'inventario', 'ventas', 'personal'],
+  SUPERVISOR:       ['dashboard', 'clientes', 'clinica', 'catalogo', 'inventario', 'ventas', 'personal'],
+  VETERINARIO:      ['dashboard', 'clinica'],
+  CIRUJANO:         ['dashboard', 'clinica'],
+  RECEPCIONISTA:    ['dashboard', 'clientes', 'clinica', 'ventas'],
+  FARMACEUTICO:     ['dashboard', 'catalogo', 'inventario'],
+  AUXILIAR_CLINICA: ['dashboard', 'clinica'],
+  ENFERMERO:        ['dashboard', 'clinica'],
+  LABORATORISTA:    ['dashboard', 'clinica'],
+  PELUQUERO:        ['dashboard'],
+  MANTENIMIENTO:    ['dashboard']
+};
+
+// Endpoints que, además de la sucursal, se recortan a los turnos/historial/
+// vacunas del propio veterinario cuando la sesión es de un veterinario.
+const ENDPOINTS_DEL_VETERINARIO = ['clinica/turnos', 'clinica/historial', 'clinica/vacunas'];
+
+function esAdministrador(usuario = obtenerUsuarioSesion()){
+  return Number(usuario?.rol) === 1;
+}
+
+function nombreRolEmpleado(usuario = obtenerUsuarioSesion()){
+  return String(usuario?.rol_empleado || '').toUpperCase();
+}
+
+function esVeterinario(usuario = obtenerUsuarioSesion()){
+  return ['VETERINARIO', 'CIRUJANO'].includes(nombreRolEmpleado(usuario));
+}
+
+function puedeVer(vista, usuario = obtenerUsuarioSesion()){
+  if (!usuario) return false;
+  if (esAdministrador(usuario)) return true;
+  const permitidas = SECCIONES_POR_ROL[nombreRolEmpleado(usuario)] || ['dashboard'];
+  return permitidas.includes(vista);
+}
+
+// Recorta la respuesta de la API al alcance de la sesión. Las tablas que no
+// tienen `id_sucursal` en la base (clientes, pedidos, etc.) se muestran
+// completas: no hay forma de asociarlas a una sucursal desde el frontend.
+function aplicarAlcance(endpoint, datos){
+  const usuario = obtenerUsuarioSesion();
+  if (!usuario || esAdministrador(usuario)) return datos;
+
+  const idSucursal = usuario.id_sucursal;
+
+  // admin/opciones es un objeto con listas de relaciones, no un listado.
+  if (endpoint === 'admin/opciones' && datos && typeof datos === 'object' && !Array.isArray(datos)){
+    if (idSucursal != null && Array.isArray(datos.sucursales)){
+      datos.sucursales = datos.sucursales.filter(opcion =>
+        String(opcion.id) === String(idSucursal));
+    }
+    return datos;
+  }
+
+  if (!Array.isArray(datos)) return datos;
+
+  const filas = idSucursal == null
+    ? datos
+    : datos.filter(fila => !fila || typeof fila !== 'object'
+        || !('id_sucursal' in fila)
+        || String(fila.id_sucursal) === String(idSucursal));
+
+  if (esVeterinario(usuario) && usuario.id_veterinario != null
+    && ENDPOINTS_DEL_VETERINARIO.includes(endpoint)){
+    return filas.filter(fila =>
+      String(fila.id_veterinario) === String(usuario.id_veterinario));
+  }
+
+  return filas;
+}
+
 function escaparHtml(valor){
   return String(valor ?? '')
     .replace(/&/g, '&amp;')
@@ -19,7 +103,8 @@ function truncarTexto (valor, max=40){
 async function obtenerDatos(endpoint){
   const respuesta = await fetch(`${API_BASE_URL}/${endpoint}`);
   if(!respuesta.ok) throw new Error(`Error HTTP ${respuesta.status} en /${endpoint}`);
-  return respuesta.json();
+  const datos = await respuesta.json();
+  return aplicarAlcance(endpoint, datos);
 }
 
 function informarErrorCarga(endpoint, error){

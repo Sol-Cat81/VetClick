@@ -35,8 +35,8 @@
     <div class="turnos-layout">
       <aside class="turnos-progreso" aria-label="Progreso de la reserva">
         <span class="paso-activo" data-step-indicator="1">01 <small>Sucursal</small></span>
-        <span data-step-indicator="2">02 <small>Servicio</small></span>
-        <span data-step-indicator="3">03 <small>Especialidad</small></span>
+        <span data-step-indicator="2">02 <small>Categoría</small></span>
+        <span data-step-indicator="3">03 <small>Servicio</small></span>
         <span data-step-indicator="4">04 <small>Profesional</small></span>
         <span data-step-indicator="5">05 <small>Fecha y hora</small></span>
         <span data-step-indicator="6">06 <small>Tus datos</small></span>
@@ -59,7 +59,7 @@
           <div class="seccion-heading">
             <p class="eyebrow">Paso 02</p>
             <h2>¿Qué necesita tu mascota?</h2>
-            <p>Elegí el servicio principal de la visita.</p>
+            <p>Elegí la categoría principal de la visita.</p>
           </div>
           <!-- Las categorias se cargan desde la API:
                GET /api/clinica/categorias-servicios -->
@@ -71,10 +71,21 @@
         <section class="turno-seccion" data-step="3" hidden>
           <div class="seccion-heading">
             <p class="eyebrow">Paso 03</p>
-            <h2>Elegí el tipo de atención</h2>
+            <h2>Elegí el servicio</h2>
             <p>Seleccioná la opción que describe mejor lo que necesitás.</p>
           </div>
           <div class="opciones-lista" id="tipo-servicio"></div>
+          <!-- Como el catalogo de servicios es global, todas las sucursales
+               ofrecen las mismas prestaciones. La seccion muestra los
+               servicios de la categoria elegida en las demas sucursales para
+               que el cliente pueda cambiarse sin volver al paso 01. -->
+          <section class="otros-sucursales" id="otros-servicios" hidden>
+            <h3>Otros servicios en otras sucursales</h3>
+            <p class="otros-sucursales-nota">
+              Este servicio también se atiende en:
+            </p>
+            <div class="otros-sucursales-grid" id="otros-servicios-grid"></div>
+          </section>
         </section>
 
         <section class="turno-seccion" data-step="4" hidden>

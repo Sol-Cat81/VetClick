@@ -78,12 +78,36 @@ const verificarUsuario = async (req, res) => {
           .json({ message: "El email o la contraseña es incorrecto." });
       }
 
+      // Datos del empleado (si el usuario es personal de una sucursal). Un
+      // usuario administrador sin ficha de empleado recibe estos campos en null.
+      const [empleadoSession] = await db.query(
+        `SELECT e.id_empleado, e.id_rol_empleado, re.nombre AS rol_empleado,
+                e.id_sucursal, s.nombre AS sucursal, v.id_veterinario
+         FROM empleados e
+         LEFT JOIN rol_empleados re ON re.id_rol_empleado = e.id_rol_empleado
+         LEFT JOIN sucursales s ON s.id_sucursal = e.id_sucursal
+         LEFT JOIN veterinarios v ON v.id_empleado = e.id_empleado
+         WHERE e.id_usuario = ?
+         LIMIT 1`,
+        [usuarioEncontrado.id_usuario],
+      );
+      const empleado = empleadoSession[0] || null;
+      const datosEmpleado = {
+        id_empleado: empleado?.id_empleado ?? null,
+        id_rol_empleado: empleado?.id_rol_empleado ?? null,
+        rol_empleado: empleado?.rol_empleado ?? null,
+        id_sucursal: empleado?.id_sucursal ?? null,
+        sucursal: empleado?.sucursal ?? null,
+        id_veterinario: empleado?.id_veterinario ?? null,
+      };
+
       // ACCESS TOKEN Y REFRESH
       const token = jwt.sign(
         {
           id: usuarioEncontrado.id_usuario,
           usuario: usuarioEncontrado.username,
           rol: usuarioEncontrado.id_rol_usuario,
+          ...datosEmpleado,
         },
         process.env.SECRETO_JWT_ACCESS,
         { expiresIn: "15m" },
@@ -118,6 +142,7 @@ const verificarUsuario = async (req, res) => {
           id: usuarioEncontrado.id_usuario,
           name: usuarioEncontrado.username,
           rol: usuarioEncontrado.id_rol_usuario,
+          ...datosEmpleado,
         },
       });
     } else if (usuarioSession.length > 1) {

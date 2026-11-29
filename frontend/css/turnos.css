@@ -578,6 +578,88 @@ footer .list-group li {
   background: #e7f7f2;
   color: var(--elem-importantes);
 }
+/* Bloque de servicios que tambien se atienden en otras sucursales. Va debajo
+   de la lista del paso 03, separado con una linea para no confundirlo con las
+   opciones de la sucursal elegida. */
+.otros-sucursales {
+  margin-top: 34px;
+  padding-top: 24px;
+  border-top: 1px solid #d5e4e1;
+}
+.otros-sucursales h3 {
+  margin: 0 0 6px;
+  color: var(--elem-importantes);
+  font-size: 1.35rem;
+}
+.otros-sucursales-nota {
+  margin: 0 0 18px;
+  color: #668080;
+}
+.otros-sucursales-grid {
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  gap: 14px;
+}
+.otra-sucursal-card {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  padding: 16px;
+  border: 1px solid #d5e4e1;
+  border-radius: 10px;
+  background: var(--secundario-fondo);
+  box-shadow: 0 8px 25px #155e7510;
+}
+.otra-sucursal-cabecera {
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+}
+.otra-sucursal-cabecera strong {
+  color: var(--elem-importantes);
+  font-size: 1.02rem;
+}
+.otra-sucursal-cabecera small {
+  color: #668080;
+  font-size: 0.82rem;
+}
+.otra-sucursal-servicio {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 10px;
+  width: 100%;
+  padding: 10px 12px;
+  border: 1px solid #d5e4e1;
+  border-radius: 8px;
+  background: #fff;
+  color: var(--elem-importantes);
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+  transition: 0.2s;
+}
+.otra-sucursal-servicio:hover {
+  border-color: var(--elem-secun);
+  background: #effaf8;
+}
+.otra-sucursal-datos {
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+  min-width: 0;
+}
+.otra-sucursal-datos strong {
+  font-size: 0.95rem;
+}
+.otra-sucursal-datos small {
+  color: #668080;
+  font-size: 0.8rem;
+  line-height: 1.3;
+}
+.otra-sucursal-servicio .tipo-opcion-precio {
+  font-size: 1rem;
+}
 
 @media (max-width: 850px) {
   .turnos-main {
@@ -611,7 +693,8 @@ footer .list-group li {
   }
   .sucursales-grid,
   .opciones-grid,
-  .profesionales-grid {
+  .profesionales-grid,
+  .otros-sucursales-grid {
     grid-template-columns: repeat(2, 1fr);
   }
 }
@@ -631,6 +714,7 @@ footer .list-group li {
   .sucursales-grid,
   .opciones-grid,
   .profesionales-grid,
+  .otros-sucursales-grid,
   .datos-layout,
   .agenda-grid {
     grid-template-columns: 1fr;
